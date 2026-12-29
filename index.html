@@ -1,4 +1,4 @@
-<!-- Prontuário de Marca com Método ADPR · gerado em 2026-12-27 -->
+<!-- Prontuário de Marca com Método ADPR · gerado em 2026-12-29 -->
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -596,6 +596,11 @@ label.lbl { color: var(--texto); font-weight: 600; }
   body.menu-open .scrim { background: rgba(16, 24, 20, 0.45); }
 }
 
+/* Assuntos: um por campo */
+.item-linha { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.item-linha .field-area { flex: 1; min-width: 0; min-height: 44px; }
+.item-linha .row-x { flex: none; min-height: 44px; }
+
 </style>
 </head>
 <body>
@@ -634,6 +639,7 @@ function _campo(prefixo, def) {
   if (d.ajuda) campo.ajuda = d.ajuda;
   if (d.subaba) campo.subaba = d.subaba;
   if (d.colunas) campo.colunas = d.colunas;
+  if (d.singular) campo.singular = d.singular;
   if (d.opcoes) campo.opcoes = d.opcoes;
   if (d.itens) campo.itens = d.itens.map((i) => _campo(campo.id, i));
   return campo;
@@ -692,7 +698,7 @@ const SECOES = [
         Object.assign(_tabela('Estratégia por canal', ['Canal', 'Estratégia']), { grupo: 'Estratégia por canal' })]),
       _aba('Mapa de Site', 'As páginas do site e os tópicos de cada uma.', [_lista('Página', ['Página#', 'Tópicos'])])]),
     _passo('07', 'Linhas editoriais', ['07-linhas-editoriais'], [
-      _aba('Linhas Editoriais', 'Os grandes temas que organizam as publicações.', [_lista('Linha editorial', ['Nome#', 'Assuntos'])]),
+      _aba('Linhas Editoriais', 'Os grandes temas que organizam as publicações.', [_lista('Linha editorial', ['Nome#', { rotulo: 'Assuntos', tipo: 'itens', singular: 'Assunto' }])]),
       _aba('Arquivo de Ideias', 'Um banco para guardar ideias soltas até virarem pauta.', [_tabela('Ideias', ['Descrição', 'Link', 'Tipo'])])]),
     _passo('08', 'Funil de conteúdo', ['08-funil-conteudo'], [
       _aba('Funil de Conteúdo', 'O conteúdo certo para cada momento da relação com o público.', ['Conteúdos de atração (usuário vira seguidor)','Conteúdos de conexão (seguidor vira fã)','Conteúdos de vinculação (fã vira lead)','Conteúdos de venda (lead vira cliente)'])]),
@@ -1864,7 +1870,7 @@ function textoSimplesDaAba(aba, dados, extras, subaba) {
 function ajustarArea(t) {
   if (!t || !t.isConnected) return;
   t.style.height = 'auto';
-  t.style.height = Math.max(t.scrollHeight + 2, 64) + 'px';
+  t.style.height = Math.max(t.scrollHeight + 2, t.closest('.item-linha') ? 44 : 64) + 'px';
 }
 
 function ajustarAreas(raiz) {
@@ -2011,6 +2017,85 @@ function _renderOpcoes(campo, valor, aoMudar) {
   });
   wrap.appendChild(grupo);
   return wrap;
+}
+
+/* Vários assuntos, um por campo. O valor guardado continua sendo um texto, com um assunto por linha. */
+function separarItens(valor) {
+  return String(valor == null ? '' : valor).split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+}
+
+function _renderItens(campo, valor, aoMudar) {
+  const nome = campo.singular || campo.rotulo;
+  const nomeMin = _minusculaInicial(nome);
+  let arr = separarItens(valor);
+  if (!arr.length) arr.push('');
+  const idBase = 'cp' + (++_contadorCampo);
+  const raiz = _el('div', 'field itens-campo');
+  raiz.setAttribute('role', 'group');
+  raiz.setAttribute('aria-label', campo.rotulo);
+  function emitir() { aoMudar(separarItens(arr.join('\n')).join('\n')); }
+  function inserir(pos) { arr.splice(pos, 0, ''); desenhar(pos); }
+
+  function desenhar(foco) {
+    raiz.innerHTML = '';
+    raiz.appendChild(_rotulo(campo, idBase + '-0'));
+    const areas = [];
+    arr.forEach(function (texto, n) {
+      const linha = _el('div', 'item-linha');
+      const a = _el('textarea', 'field-area');
+      a.rows = 1;
+      a.id = idBase + '-' + n;
+      a.value = texto;
+      a.setAttribute('aria-label', nome + ' ' + (n + 1));
+      a.addEventListener('input', function () {
+        if (/\n/.test(a.value)) {
+          const partes = separarItens(a.value);
+          if (!partes.length) partes.push('');
+          Array.prototype.splice.apply(arr, [n, 1].concat(partes));
+          desenhar(n + partes.length - 1);
+        } else {
+          arr[n] = a.value;
+          ajustarArea(a);
+        }
+        emitir();
+      });
+      a.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        if (a.value.trim()) inserir(n + 1);
+      });
+      const rm = _botao('btn btn-ghost row-x', '&times;', 'Excluir ' + nomeMin + ' ' + (n + 1));
+      rm.addEventListener('click', function () {
+        if (String(arr[n]).trim() !== '' && rm.dataset.confirma !== '1') {
+          rm.dataset.confirma = '1';
+          rm.textContent = 'Excluir?';
+          rm.setAttribute('aria-label', 'Confirmar exclusão: ' + nomeMin + ' ' + (n + 1));
+          rm.addEventListener('blur', function () {
+            if (!rm.isConnected) return;
+            rm.dataset.confirma = '';
+            rm.innerHTML = '&times;';
+            rm.setAttribute('aria-label', 'Excluir ' + nomeMin + ' ' + (n + 1));
+          }, { once: true });
+          return;
+        }
+        arr.splice(n, 1);
+        if (!arr.length) arr.push('');
+        desenhar('adicionar');
+        emitir();
+      });
+      linha.appendChild(a); linha.appendChild(rm);
+      raiz.appendChild(linha);
+      areas.push(a);
+    });
+    const add = _botao('btn add-btn', _ICO_CAMPO_MAIS + 'Adicionar ' + nomeMin);
+    add.addEventListener('click', function () { inserir(arr.length); });
+    raiz.appendChild(add);
+    ajustarAreas(raiz);
+    if (typeof foco === 'number' && areas[foco]) areas[foco].focus();
+    else if (foco === 'adicionar') add.focus();
+  }
+  desenhar(null);
+  return raiz;
 }
 
 function _renderLista(campo, valor, aoMudar) {
@@ -2177,6 +2262,7 @@ function renderCampo(campo, valor, aoMudar) {
   switch (campo.tipo) {
     case 'pares': corpo = _renderPares(campo, valor, fn); break;
     case 'opcoes': corpo = _renderOpcoes(campo, valor, fn); break;
+    case 'itens': corpo = _renderItens(campo, valor, fn); break;
     case 'lista': corpo = _renderLista(campo, valor, fn); break;
     case 'tabela': corpo = _renderTabela(campo, valor, fn); break;
     default: corpo = _renderTexto(campo, valor, fn);
@@ -2241,7 +2327,7 @@ function renderPerguntasExtra(valor, aoMudar) {
   return raiz;
 }
 
-if (typeof module !== 'undefined') module.exports = { singularDoRotulo, textoSimplesDaAba };
+if (typeof module !== 'undefined') module.exports = { singularDoRotulo, textoSimplesDaAba, separarItens };
 
 </script>
 <script>
