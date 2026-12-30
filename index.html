@@ -1,4 +1,4 @@
-<!-- Prontuário de Marca com Método ADPR · gerado em 2026-12-29 -->
+<!-- Prontuário de Marca com Método ADPR · gerado em 2026-12-30 -->
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -602,6 +602,14 @@ label.lbl { color: var(--texto); font-weight: 600; }
 .assuntos-campo > .add-btn { margin-bottom: 14px; }
 .item-linha .row-x { flex: none; min-height: 44px; }
 
+/* Funil por linha editorial */
+.funil-dica { margin: 0 0 14px; font-size: 13.5px; line-height: 1.5; color: var(--texto-suave); }
+
+.funil-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.funil-cab h4 { min-width: 0; font-weight: 800; font-size: 13.5px; letter-spacing: 0.12em; color: var(--verde); }
+.funil-cab .btn { flex: none; }
+.funil-dica b { color: var(--texto); }
+
 </style>
 </head>
 <body>
@@ -638,6 +646,7 @@ function _campo(prefixo, def) {
   Object.assign(campo, extra);
   if (d.grupo) campo.grupo = d.grupo;
   if (d.ajuda) campo.ajuda = d.ajuda;
+  if (d.destaque) campo.destaque = d.destaque;
   if (d.subaba) campo.subaba = d.subaba;
   if (d.colunas) campo.colunas = d.colunas;
   if (d.opcoes) campo.opcoes = d.opcoes;
@@ -701,7 +710,11 @@ const SECOES = [
       _aba('Linhas Editoriais', 'Os grandes temas que organizam as publicações.', [_lista('Linha editorial', ['Nome#', { rotulo: 'Assuntos', tipo: 'assuntos' }])]),
       _aba('Arquivo de Ideias', 'Um banco para guardar ideias soltas até virarem pauta.', [_tabela('Ideias', ['Descrição', 'Link', 'Tipo'])])]),
     _passo('08', 'Funil de conteúdo', ['08-funil-conteudo'], [
-      _aba('Funil de Conteúdo', 'O conteúdo certo para cada momento da relação com o público.', ['Conteúdos de atração (usuário vira seguidor)','Conteúdos de conexão (seguidor vira fã)','Conteúdos de vinculação (fã vira lead)','Conteúdos de venda (lead vira cliente)'])]),
+      _aba('Funil de Conteúdo', 'O conteúdo certo para cada momento da relação com o público.', [
+        { rotulo: 'Conteúdos de atração (usuário vira seguidor)', tipo: 'funil', destaque: 'Mitos e opinião', ajuda: 'faz quem ainda não conhece o cliente parar e se reconhecer.' },
+        { rotulo: 'Conteúdos de conexão (seguidor vira fã)', tipo: 'funil', destaque: 'Conteúdos de sentimento', ajuda: 'mostra, com acolhimento, que o cliente entende o que a pessoa vive.' },
+        { rotulo: 'Conteúdos de vinculação (fã vira lead)', tipo: 'funil', destaque: 'Conteúdos de “a culpa não é sua”', ajuda: 'explica a causa do problema e oferece um material ou uma conversa.' },
+        { rotulo: 'Conteúdos de venda (lead vira cliente)', tipo: 'funil', destaque: 'Conteúdos que aproximam e vendem', ajuda: 'como funciona, dúvidas e convite. Depoimento e antes e depois, só depois de conferir as regras do conselho.' }])]),
     _passo('09', 'Linguagem', ['09-linguagem'], [
       _aba('Tom de voz', 'Marque o lado que combina, ou os dois quando fizer sentido.', [{ rotulo: 'Tom de voz', tipo: 'pares', opcoes: _PARES_TOM }, 'Observações sobre o tom de voz']),
       _aba('Termos', 'O vocabulário que a marca usa e o que evita.', ['Termos autorais','Termos técnicos necessários','Termos que se repetem','Termos proibidos']),
@@ -2106,6 +2119,114 @@ function _renderAssuntos(campo, valor, aoMudar) {
   return raiz;
 }
 
+/* Funil por linha editorial. O valor guardado continua sendo um texto só: uma parte geral e
+   blocos que começam com "LINHA EDITORIAL: NOME". Nada do texto é descartado. */
+function chaveDaLinha(nome) {
+  return String(nome == null ? '' : nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/^\s*linha\s+\d+\s*[^a-z0-9\s]\s*/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function separarFunil(valor, nomes) {
+  const geral = [];
+  const blocos = [];
+  let atual = null;
+  /* A parte de recompra, quando existe, repete as linhas editoriais: fica inteira num campo só. */
+  const todas = String(valor == null ? '' : valor).split(/\r?\n/);
+  const corte = todas.findIndex(function (l) { return /^\s*RECOMPRA\b/.test(l); });
+  const recompra = corte < 0 ? '' : todas.slice(corte).join('\n').trim();
+  (corte < 0 ? todas : todas.slice(0, corte)).forEach(function (l) {
+    const m = /^\s*linha editorial\s*\d*\s*:\s*(\S.*)$/i.exec(l);
+    if (m) {
+      const nome = m[1].trim();
+      atual = blocos.find(function (b) { return chaveDaLinha(b.nome) === chaveDaLinha(nome); });
+      if (atual) atual.linhas.push('');
+      else { atual = { nome: nome, linhas: [] }; blocos.push(atual); }
+    } else (atual ? atual.linhas : geral).push(l);
+  });
+  const usados = [];
+  const partes = [];
+  (nomes || []).forEach(function (n) {
+    const ch = chaveDaLinha(n);
+    if (!ch || partes.some(function (x) { return chaveDaLinha(x.nome) === ch; })) return;
+    const b = blocos.find(function (x) { return chaveDaLinha(x.nome) === ch; });
+    if (b) usados.push(b);
+    partes.push({ nome: String(n).trim(), titulo: b ? b.nome : null, texto: b ? b.linhas.join('\n').trim() : '', atual: true });
+  });
+  blocos.forEach(function (b) {
+    if (usados.indexOf(b) < 0) partes.push({ nome: b.nome, titulo: b.nome, texto: b.linhas.join('\n').trim(), atual: false });
+  });
+  return { geral: geral.join('\n').trim(), partes: partes, recompra: recompra };
+}
+
+function juntarFunil(geral, partes, recompra) {
+  const saida = [];
+  if (String(geral || '').trim()) saida.push(String(geral).trim());
+  (partes || []).forEach(function (x) {
+    const t = String(x.texto || '').trim();
+    if (!t) return;
+    const titulo = x.titulo || _semPrefixoLinha(x.nome).toUpperCase();
+    saida.push('LINHA EDITORIAL: ' + titulo + '\n\n' + t);
+  });
+  const rc = String(recompra || '').trim();
+  if (rc) saida.push(/^RECOMPRA\b/.test(rc) ? rc : 'RECOMPRA (DEPOIS DA VENDA)\n' + rc);
+  return saida.join('\n\n');
+}
+
+function _semPrefixoLinha(nome) { return String(nome).replace(/^\s*linha\s+\d+\s*[^\p{L}\p{N}\s]\s*/iu, ''); }
+
+function _nomesDasLinhas() {
+  const p = typeof projetoAtual === 'function' ? projetoAtual() : null;
+  const v = p && p.dados ? p.dados['linhas-editoriais.linha-editorial'] : null;
+  return (Array.isArray(v) ? v : []).map(function (x) { return x ? x['linhas-editoriais.linha-editorial.nome'] : ''; })
+    .filter(function (n) { return String(n || '').trim() !== ''; });
+}
+
+function _renderFunil(campo, valor, aoMudar) {
+  const nomes = _nomesDasLinhas();
+  const lido = separarFunil(valor, nomes);
+  let geral = lido.geral;
+  const base = 'cp' + (++_contadorCampo);
+  const raiz = _el('div', 'item-card funil-campo');
+  raiz.setAttribute('role', 'group');
+  raiz.setAttribute('aria-label', campo.rotulo);
+  const cab = _el('div', 'funil-cab');
+  cab.appendChild(_el('h4', null, campo.rotulo));
+  const copiar = _botao('btn', 'Copiar', 'Copiar ' + _minusculaInicial(campo.rotulo));
+  copiar.addEventListener('click', function () {
+    const t = juntarFunil(geral, lido.partes, lido.recompra);
+    if (!t) { if (typeof mostrarAviso === 'function') mostrarAviso('Ainda não há texto para copiar.'); return; }
+    if (typeof _copiarEAvisar === 'function') _copiarEAvisar(t, 'Etapa copiada.');
+  });
+  cab.appendChild(copiar);
+  raiz.appendChild(cab);
+  if (campo.ajuda) {
+    const dica = _el('p', 'funil-dica');
+    if (campo.destaque) { dica.appendChild(_el('b', null, campo.destaque + ':')); dica.appendChild(document.createTextNode(' ')); }
+    dica.appendChild(document.createTextNode(campo.ajuda));
+    raiz.appendChild(dica);
+  }
+  function emitir() { aoMudar(juntarFunil(geral, lido.partes, lido.recompra)); }
+
+  function area(id, rotulo, texto, aoDigitar) {
+    const f = _el('div', 'field');
+    f.appendChild(_rotulo({ rotulo: rotulo }, id));
+    const a = _el('textarea', 'field-area');
+    a.rows = 2;
+    a.id = id;
+    a.value = texto;
+    a.addEventListener('input', function () { ajustarArea(a); aoDigitar(a.value); emitir(); });
+    f.appendChild(a);
+    raiz.appendChild(f);
+  }
+  area(base + '-g', 'Descrição geral', geral, function (v) { geral = v; });
+  lido.partes.forEach(function (x, n) {
+    area(base + '-' + n, x.atual ? 'Linha editorial ' + (n + 1) + ': ' + _semPrefixoLinha(x.nome) : x.nome + ' (não está nas Linhas Editoriais)', x.texto, function (v) { x.texto = v; });
+  });
+  if (lido.recompra) area(base + '-r', 'Recompra (depois da venda)', lido.recompra, function (v) { lido.recompra = v; });
+  if (!nomes.length) raiz.appendChild(_el('p', 'funil-dica', 'Cadastre as linhas em Linhas Editoriais e cada uma ganha o seu espaço aqui.'));
+  return raiz;
+}
+
 function _renderLista(campo, valor, aoMudar) {
   let arr = Array.isArray(valor) ? _clonarValor(valor).map(function (x) { return x && typeof x === 'object' ? x : {}; }) : [];
   if (!arr.length) arr.push({});
@@ -2271,6 +2392,7 @@ function renderCampo(campo, valor, aoMudar) {
     case 'pares': corpo = _renderPares(campo, valor, fn); break;
     case 'opcoes': corpo = _renderOpcoes(campo, valor, fn); break;
     case 'assuntos': corpo = _renderAssuntos(campo, valor, fn); break;
+    case 'funil': corpo = _renderFunil(campo, valor, fn); break;
     case 'lista': corpo = _renderLista(campo, valor, fn); break;
     case 'tabela': corpo = _renderTabela(campo, valor, fn); break;
     default: corpo = _renderTexto(campo, valor, fn);
@@ -2335,7 +2457,7 @@ function renderPerguntasExtra(valor, aoMudar) {
   return raiz;
 }
 
-if (typeof module !== 'undefined') module.exports = { singularDoRotulo, textoSimplesDaAba, separarAssuntos, juntarAssuntos };
+if (typeof module !== 'undefined') module.exports = { singularDoRotulo, textoSimplesDaAba, separarAssuntos, juntarAssuntos, separarFunil, juntarFunil };
 
 </script>
 <script>
